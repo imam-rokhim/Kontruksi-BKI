@@ -268,6 +268,21 @@ details.grp[open] > summary::after { content: "–"; }
 .hlp .sug { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-family: var(--f-mono); font-size: 12px; }
 .gintro { grid-column: 1 / -1; margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
 .figwrap { grid-column: 1 / -1; }
+.bccard h3, .bcoff h3 { margin: 0 0 8px; font-size: 15px; color: var(--navy); }
+.bcoff p { margin: 0 0 12px; max-width: 70ch; line-height: 1.5; }
+.bcwarn { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--hl); font-size: 12.5px; }
+.bcchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.bcchip { display: inline-flex; gap: 6px; align-items: baseline; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--muted); }
+.bcchip b { color: var(--ink); font-family: var(--f-mono); }
+table.bcg td { vertical-align: top; font-size: 12.5px; line-height: 1.45; }
+table.bcg td:last-child { min-width: 260px; }
+table.bcg .bad { color: var(--accent); font-weight: 600; }
+.bcnotes { margin: 10px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.bcnotes b { color: var(--ink); }
+.bccard { margin-bottom: 12px; }
+.bcfg { max-width: 760px; display: block; }
+.bccard .figwrap { overflow-x: auto; }
+@media (max-width: 600px) { .bccard .bcfg { min-width: 540px; } }
 .autobt { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px;
   font-size: 12px; background: var(--navy-soft); border-radius: 6px; padding: 7px 9px; color: var(--ink); }
 .figbox { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 4px 8px 8px; }
@@ -838,6 +853,15 @@ footer.foot { color: var(--muted); font-size: 12px; padding-block: 0 30px; max-w
   };
   R.penegar_ambang = (a, l, pA, ReH, fbc = 12, fp = 1, c = 1000) => ({ Wnet: c * a * l * l * pA / (fbc * fp * ReH), Anet: 10 * a * l * pA / ReH });
   R.stay_ambang = (e, hs, hw, pA, ReH, tK = 1.5) => ({ Wnet: 526 / ReH * e * hs * hs * pA, tw: 2 * e * hs * pA / (ReH * hw) + tK });
+  // ---- Sec 23 B bulk carrier
+  R.beban_curah_pbc = function (rho_c, h, gamma, alpha, av) {
+    const rad = d => d * Math.PI / 180;
+    const n = pow(Math.tan(rad(45 - gamma / 2)), 2) * pow(Math.sin(rad(alpha)), 2) + pow(Math.cos(rad(alpha)), 2);
+    const pc = 9.81 * rho_c * max(h, 0) * n;
+    return { n, pc, pbc: pc * (1 + av) };
+  };
+  R.tebal_min_gading_bc = (L, terdepan = false) => (terdepan ? 1.15 : 1.0) * (7 + 0.03 * min(L, 200));
+  R.tebal_alas_dalam_grab = (L, k) => min((0.1 * L + 5) * sqrt(k), 30);
   R.pondasi_mesin = function (P, n = 1) {
     let t = P < 1500 ? sqrt(P / 15) + 6 : P < 7500 ? P / 750 + 14 : P / 1875 + 20;
     if (n >= 2) t -= 4;
@@ -2071,6 +2095,107 @@ footer.foot { color: var(--muted); font-size: 12px; padding-block: 0 30px; max-w
       lap.baris(`Braket penegar ${jenis.toLowerCase()}`, "", `W=${f2(MOD[jenis])}; l lengan=${br.l_mm.toFixed(0)} mm`, br.t, "mm", "Sec 3, D.2", bulat(br.t));
     }
     lap.catatan("Lebar flens braket (bila berflens) = 40 + W/30, antara 50-90 mm (Sec 3, D.2.5).");
+    // ===================== LEMBAR 4b - RUANG MUAT BULK CARRIER (Sec 23 B)
+    const BC = inp.BULK || {};
+    lap.bulk = null;
+    if (BC.aktif) {
+      lap.lembar_baru("4b Ruang Muat BC");
+      const rho_in = or(BC.rho_c, 1.0), rho_c = max(rho_in, 1.0), gam = or(BC.sudut_curah, 35.0), avM = BEBAN.M.av;
+      const bH = or(BC.lebar_hopper, 0.12 * B), aH = or(BC.sudut_hopper, 45.0);
+      const bTs = or(BC.lebar_topside, max((B - lbp) / 2, 0.15 * B)), aT = or(BC.sudut_topside, 30.0);
+      const rad = d => d * Math.PI / 180;
+      const hH = bH * Math.tan(rad(aH)), hTs = bTs * Math.tan(rad(aT));
+      const zh = hDB + hH, zt = H - hTs;
+      const l_hold = or(BC.panjang_ruang_muat, lpp > 0 ? 1.4 * lpp : 20.0);
+      const terdepan = !!BC.ruang_muat_terdepan;
+      const z_lim_bc = or(TG.z_puncak_pipa_limpah, H + 0.76), rho_t = TG.rho, pv_t = TG.pv;
+      lap.judul("Lingkup & geometri ruang muat (Sec 23 B)");
+      if (L >= 90 && K.daerah_pelayaran === "unlimited")
+        lap.catatan("PERHATIAN: bulk carrier L >= 90 m, pelayaran tak terbatas, kontrak sejak 1 Juli 2015 wajib memakai Rules for Bulk Carriers and Oil Tankers (CSR, Pt.1 Vol.XVII) (Sec 23, B.1.3). Hasil di bawah hanya perkiraan awal menurut Vol.II.");
+      lap.baris("Massa jenis muatan curah rho_c", "", `isian ${f2(rho_in)}; untuk pi minimal 1,0 t/m3 (B.4.3.1)`, rho_c, "t/m3", "Sec 23, B.4.3.1");
+      lap.baris("Sudut curah (angle of repose)", "", "batubara/biji-bijian ± 30-35; bijih besi 35; semen 25", gam, "derajat", "Sec 4, C.1.4");
+      lap.baris("Hopper - lebar di alas dalam", "", `dari sisi kapal; sudut kemiringan ${f2(aH)} derajat`, bH, "m", "geometri");
+      lap.baris("Hopper - tinggi puncak dari baseline", "", `hDB + lebar x tan(sudut) = ${f2(hDB)} + ${f2(hH)}`, zh, "m", "geometri");
+      lap.baris("Topside - lebar di geladak", "", `dari sisi kapal; sudut kemiringan ${f2(aT)} derajat`, bTs, "m", "geometri");
+      lap.baris("Topside - tinggi bawah di sisi dari baseline", "", `H - lebar x tan(sudut) = ${f2(H)} - ${f2(hTs)}`, zt, "m", "geometri");
+      const l_f = zt - zh;
+      lap.baris("Bentang gading ruang muat l", "", "puncak hopper s/d bawah topside, di sisi", l_f, "m", "Sec 23, Fig. 23.1");
+      if (l_f < 1.0) lap.catatan("Bentang gading ruang muat < 1,0 m: periksa lebar dan sudut hopper/topside.");
+      const pbc = (z, alpha) => R.beban_curah_pbc(rho_c, H - z, gam, alpha, avM);
+      lap.judul("Beban muatan curah (Sec 4 C.1.4 dan D.2), ruang muat penuh sampai geladak");
+      const pi_bc = 9.81 * rho_c * (H - hDB) * (1 + avM);
+      lap.baris("Beban alas dalam pi", "M", `9,81 x ${f2(rho_c)} x (H-hDB)=${f2(H - hDB)} x (1+av=${f2(avM)})`, pi_bc, "kN/m2", "Sec 4, D.2.1");
+      const b_hop = pbc(hDB, aH), b_sis = pbc(zh, 90.0), b_top = pbc(zt, aT), b_sek = pbc(hDB, 90.0);
+      for (const [nm_, z_, al_, b_] of [["lereng hopper (tepi bawah)", hDB, aH, b_hop], ["sisi (puncak hopper)", zh, 90.0, b_sis], ["lereng topside (tepi bawah)", zt, aT, b_top], ["sekat (alas dalam)", hDB, 90.0, b_sek]])
+        lap.baris(`Beban curah pbc - ${nm_}`, "M", `z=${f2(z_)}; h=${f2(H - z_)}; alpha=${f2(al_)}; n=${f2(b_.n)}; pc=${f2(b_.pc)}`, b_.pbc, "kN/m2", "Sec 4, C.1.4");
+      const z_f = (zh + zt) / 2, bs_f = beban_sisi(0.5, z_f, 1.0), p_f = max(bs_f.ps, bs_f.pe || 0);
+      lap.baris("Beban sisi pada gading ruang muat", "M", `tengah bentang z=${f2(z_f)}`, p_f, "kN/m2", "Sec 4, B.2.1");
+      lap.judul("Pelat ruang muat bulk carrier");
+      const h_lim = TG.ada ? z_lim_bc - hDB : null;
+      const ad = R.alas_dalam(a_alas("M"), T, hDB, k, pi_bc, h_lim, !!M_.tanpa_ceiling);
+      let t_ib = bulat(ad.t_perlu), rin = `pi=${f2(pi_bc)}; p1=${f2(ad.p1)}; p2=${f2(ad.p2)}; t'=${f2(ad.t_aksen)}`;
+      if (BC.grab) { const tG = R.tebal_alas_dalam_grab(L, k); rin += `; notasi G: tG=(0,1L+5)sqrt(k)=${f2(tG)}`; t_ib = bulat(max(ad.t_perlu, tG)); }
+      lap.baris("Alas dalam ruang muat BC", "M", rin, ad.t_perlu, "mm", "Sec 23, B.4.3 / Sec 8, B.4", t_ib);
+      const p1_h = R.tekanan_tangki_p1(z_lim_bc - hDB, avM, rho_t, pv_t);
+      const p2_h = R.tekanan_tangki_p2(R.tinggi_beban_h2(zh - hDB, z_lim_bc - zh, rho_t, pv_t));
+      const kt_h = R.konstruksi_tangki(L, ap, BT.pembujur, max(b_hop.pbc, p1_h), p2_h, k), t_hop = bulat(kt_h.t_perlu);
+      lap.baris("Pelat lereng hopper (tank side slope)", "M", `pbc=${f2(b_hop.pbc)}; p1 tangki=${f2(p1_h)}; p2=${f2(p2_h)}; a=${ap}; tmin=${f2(kt_h.tmin)}`, kt_h.t_perlu, "mm", "Sec 23, B.4.3.1 / Sec 12, B", t_hop);
+      const p1_t = R.tekanan_tangki_p1(0.76 + (H - zt), avM, rho_t, pv_t);
+      const p2_t = R.tekanan_tangki_p2(R.tinggi_beban_h2(H - zt, 0.76, rho_t, pv_t));
+      const kt_t = R.konstruksi_tangki(L, ap, BT.pembujur, max(b_top.pbc, p1_t), p2_t, k), t_top = bulat(kt_t.t_perlu);
+      lap.baris("Pelat lereng topside (sloping plate)", "M", `pbc=${f2(b_top.pbc)}; p1 tangki=${f2(p1_t)}; p2=${f2(p2_t)}; a=${ap}; tmin=${f2(kt_t.tmin)}`, kt_t.t_perlu, "mm", "Sec 23, B.6.1 / Sec 12, B", t_top);
+      const tpm = sqrt(L), t_sis = max(TP.sisi_bawahM, TP.sisi_atasM);
+      lap.baris("Pelat sisi antara hopper dan topside - minimum", "M", `sqrt(L); pelat sisi terhitung ${pyf(t_sis)} mm`, tpm, "mm", "Sec 23, B.5.3", bulat(max(tpm, t_sis)));
+      const a_sk = SK.jarak_penegar, l_sk = H - hDB, lb_sk = SK.lebar_lajur_pelat, t_sek = [];
+      for (let z0 = hDB, i_ = 1; z0 < H - 0.05; z0 += lb_sk, i_++) {
+        const b_ = pbc(z0, 90.0), kt_s = R.konstruksi_tangki(L, a_sk, l_sk, b_.pbc, 0.0, k), tt = max(kt_s.t_perlu, 9.0);
+        t_sek.push(bulat(tt));
+        lap.baris(`Sekat ruang muat BC - lajur ${i_}`, "", `z tepi bawah=${f2(z0)}; pbc=${f2(b_.pbc)}; t1=${f2(kt_s.t1)}; min 9,0 mm`, tt, "mm", "Sec 23, B.8.1-8.2", bulat(tt));
+      }
+      lap.baris("Pelat ambang palka BC - minimum", "", "perlindungan dari grab; stay di setiap gading kedua", 15.0, "mm", "Sec 23, B.9.1", 15.0);
+      if (BC.sekat_bergelombang) {
+        const t_up = t_sek.length ? t_sek[t_sek.length - 1] : 9.0;
+        lap.baris("Balok atas sekat bergelombang - tebal badan (2 badan)", "", "= tebal lajur sekat teratas", t_up, "mm", "Sec 23, B.8.4", t_up);
+        lap.baris("Balok atas sekat bergelombang - tinggi badan", "", "± B/22", B / 22 * 1000, "mm", "Sec 23, B.8.4");
+        lap.baris("Balok atas sekat bergelombang - tebal pelat hadap", "", "1,5 x tebal lajur sekat teratas", 1.5 * t_up, "mm", "Sec 23, B.8.4", bulat(1.5 * t_up));
+        lap.baris("Sekat bergelombang - lebar jalur pelat datar di sisi", "", `0,15H x (panjang ruang muat ${f2(l_hold)} / 20)`, 0.15 * H * l_hold / 20 * 1000, "mm", "Sec 23, B.8.5");
+      }
+      lap.judul("Profil ruang muat bulk carrier");
+      const lK = 0.125 * l_f, g_bc = R.gading_utama(L, a, l_f, p_f, k, lK, lK), WF = 1.2 * g_bc.W;
+      const tw_min = R.tebal_min_gading_bc(L, terdepan), asim_boleh = L < 190 && ReH <= 235;
+      const tp_f = z_f <= T ? TP.sisi_bawahM : TP.sisi_atasM;
+      const kat = {}; for (const it of P.KATALOG_L.concat(P.KATALOG_T)) kat[it.nama] = it;
+      const rasio_T = 60 * sqrt(k), rasio_L = 50 * sqrt(k);
+      const ok_bc = nm => { const it = kat[nm]; if (!it) return false; return it.d !== undefined ? (it.d - it.tf) / it.tw <= rasio_T : it.h / it.t <= rasio_L; };
+      const jenis_bc = asim_boleh ? ["L", "T"] : ["T"];
+      const kand = P.daftar_kandidat(WF, tp_f, a * 1000, g_bc.ARU, k, false, 0, 0, tw_min, jenis_bc).filter(r => ok_bc(r.nama));
+      const pr = kand.length ? kand[0] : P.rancang_profil_T(WF, g_bc.ARU, tp_f, a * 1000, 0, tw_min, 0, false, k);
+      const altF = pr ? P.alternatif(kand, pr.nama) : [];
+      const prof_f = pr ? { teks: `${pr.nama} (W=${pr.W_ada.toFixed(0)})`, alt: P.teks_alternatif(altF), altList: altF, meta: { W: WF, Aq: g_bc.ARU, tp: tp_f, be: a * 1000, k, penumpu: false, Iq: 0, hmin: 0, twmin: tw_min, pilihan: pr.nama } } : "";
+      lap.baris("Gading ruang muat BC - W tengah bentang (WF)", "M", `1,2 x W Sec 9 A.2.1 = 1,2 x ${f2(g_bc.W)}; p=${f2(p_f)}; l=${f2(l_f)}; lKu=lKo=0,125l=${f2(lK)}`, WF, "cm3", "Sec 23, B.5.2", "", prof_f);
+      lap.baris("Gading ruang muat BC - W di zona braket", "M", "2 x WF (gading + braket + pelat sisi, Fig. 23.1)", 2 * WF, "cm3", "Sec 23, B.5.2");
+      lap.baris("Gading ruang muat BC - luas geser bawah ARU", "M", "", g_bc.ARU, "cm2", "Sec 9, A.2.1.1");
+      lap.baris("Gading ruang muat BC - tebal badan minimum", "M", `C(7+0,03L), C=${terdepan ? "1,15 (ruang muat terdepan)" : "1,0"}`, tw_min, "mm", "Sec 23, B.5.2 (UR S12.3)", bulat(tw_min));
+      lap.baris("Gading ruang muat BC - rasio hw/tw maksimum", "M", `simetris (T) 60 sqrt(k) = ${f2(rasio_T)}; asimetris (L) 50 sqrt(k) = ${f2(rasio_L)}`, !asim_boleh ? rasio_T : rasio_L, "-", "Sec 23, B.5.2 (UR S12.5)");
+      lap.baris("Braket bawah gading - tebal minimum", "M", `maks(tw gading, tw,min + 2) = ${f2(tw_min + 2)}`, tw_min + 2.0, "mm", "Sec 23, B.5.2", bulat(tw_min + 2.0));
+      lap.baris("Braket atas gading - tebal minimum", "M", "maks(tw gading, tw,min)", tw_min, "mm", "Sec 23, B.5.2", bulat(tw_min));
+      lap.baris("Braket gading - panjang di sisi (atas & bawah)", "M", "0,125 l dari puncak hopper / bawah topside", lK * 1000, "mm", "Sec 23, Fig. 23.2");
+      const zNA = 0.45 * H;
+      const z_hp = (hDB + zh) / 2, bs_h = beban_sisi(0.5, z_hp, 1.0), sL_h = s_LB * abs(z_hp - zNA) / max(zNA, H - zNA);
+      const pj_h = R.pembujur(L, ap, BT.pembujur, max(bs_h.ps, bs_h.pe || 0), k, sL_h), W_hp = max(pj_h.W, kt_h.W);
+      lap.baris("Pembujur lereng hopper - W", "M", `maks(W pembujur sisi=${f2(pj_h.W)}; W tangki/curah=${f2(kt_h.W)}); l=${f2(BT.pembujur)}`, W_hp, "cm3", "Sec 23, B.5.1 / Sec 12, B.3", "", usul(W_hp, max(pj_h.A, kt_h.Aw), t_hop, ap));
+      const z_tp = (zt + H) / 2, sL_t = s_LB * abs(z_tp - zNA) / max(zNA, H - zNA), bs_t = beban_sisi(0.5, z_tp, 1.0);
+      const pj_t = R.pembujur(L, ap, BT.pembujur, max(bs_t.ps, bs_t.pe || 0), k, sL_t), W_tp = max(pj_t.W, kt_t.W);
+      lap.baris("Pembujur lereng topside - W", "M", `maks(W pembujur=${f2(pj_t.W)}; W tangki/curah=${f2(kt_t.W)}); l=${f2(BT.pembujur)}`, W_tp, "cm3", "Sec 23, B.6 / Sec 9, B.1.3", "", usul(W_tp, max(pj_t.A, kt_t.Aw), t_top, ap));
+      const b_ps = pbc(hDB + l_sk / 2, 90.0), kt_p = R.konstruksi_tangki(L, a_sk, l_sk, b_ps.pbc, 0.0, k);
+      const W_s11 = MOD["Sekat ruang muat/kamar mesin"] || 0.0, W_ps = max(kt_p.W1, W_s11);
+      lap.baris("Penegar sekat ruang muat BC - W", "", `pbc tengah bentang=${f2(b_ps.pbc)}; l=${f2(l_sk)}; W tangki=${f2(kt_p.W1)}; W Sec 11=${f2(W_s11)}`, W_ps, "cm3", "Sec 23, B.8.1-8.2 / Sec 12, B.3", "", usul(W_ps, kt_p.Aw1, t_sek.length ? t_sek[0] : 9.0, a_sk));
+      lap.catatan("Gading ruang muat (B.5.2): penampang simetris (T) dengan braket menyatu dan ujung braket lunak (soft toe); flens melengkung di braket dengan jari-jari r >= 0,4 bf^2/tf. Kapal L < 190 m dengan baja lunak boleh memakai gading asimetris (L) dengan braket terpisah. Ruang muat terdepan: gading asimetris diberi braket anti-puntir setiap dua gading.");
+      lap.catatan("Las gading & braket ke pelat sisi, hopper dan topside: las sudut ganda menerus, leher 0,44 t di zona 'a' (ujung) dan 0,40 t di zona 'b' (tengah) (Sec 23, B.5.4).");
+      lap.catatan("Dasar ganda ruang muat dihitung dengan perhitungan langsung (Sec 23, B.4.1 / Sec 8, B.8); bila melintang, wrang pelat di setiap gading (A.2.2); bila memanjang, jarak wrang <= tinggi dasar ganda (A.2.1). Wrang pelat dipasang di bawah pelat hadap sekat bergelombang (B.4.2).");
+      if (L >= 150) lap.catatan("L >= 150 m: periksa juga kondisi ruang muat tergenang (B.2.2), beban ruang muat yang diizinkan (D) dan sekat bergelombang tergenang (E).");
+      lap.bulk = { bH, hH, zh, bT: bTs, hT: hTs, zt, l: l_f, lK, hDB, H, B, lbp, asim_boleh, tw_min, t_ib, t_hop, t_top, t_sek, rho_c, aH, aT };
+    }
     return lap;
   }
 
@@ -2084,7 +2209,7 @@ footer.foot { color: var(--muted); font-size: 12px; padding-block: 0 30px; max-w
 (function () {
 "use strict";
 const $ = s => document.querySelector(s);
-const DEFAULT = {"KAPAL": {"nama": "MV CONTOH - General Cargo", "L": 85.0, "B": 14.6, "H": 7.5, "T": 6.0, "CB": 0.72, "v0": 12.0, "daerah_pelayaran": "unlimited", "ReH": 235, "displacement": null, "Tb": 2.6, "Tmin": 2.6, "beban_miring": true}, "SISTEM": {"alas": "melintang", "sisi": "melintang", "geladak": "melintang"}, "JARAK": {"a": 0.6, "a_pembujur": 0.65, "e_gading_besar": 2.4, "jarak_wrang_pelat": 1.8, "hDB": 1.1}, "GELADAK": {"z_geladak_antara": null, "lebar_palka": 8.0, "panjang_palka": 14.4, "muatan_geladak_pc": null, "tinggi_muatan_geladak": null, "tinggi_ambang": 0.9, "jarak_stay_ambang": null, "x_ambang_depan_L": null, "x_ambang_belakang_L": null}, "BENTANG": {"gading_utama": null, "lKu": null, "lKo": null, "balok_geladak": null, "penumpu_geladak": null, "lebar_beban_penumpu": null, "pembujur": null, "gading_ceruk": null, "wrang_terbuka": null, "penegar_alas_haluan": null}, "MUATAN": {"G_per_V": 0.7, "tinggi_muatan": null, "tanpa_ceiling": false, "ruang_kosong_saat_muatan_penuh": false}, "TANGKI_DASAR_GANDA": {"ada": true, "rho": 1.025, "z_puncak_pipa_limpah": null, "pv": 0.0}, "SEKAT": {"lebar_lajur_pelat": 1.8, "jarak_penegar": 0.6, "tumpuan_penegar": "jepit_bebas", "z_atas_sekat_tubrukan": null}, "BANGUNAN_ATAS": {"akil": {"tinggi": 2.4, "x_belakang_L": 0.9}, "kimbul": {"tinggi": 2.4, "x_depan_L": 0.22, "x_belakang_L": 0.0}, "rumah_geladak": [{"nama": "Boat deck", "tingkat": 2, "x_depan_L": 0.2, "lebar": 11.0, "tinggi": 2.4, "x_belakang_L": 0.08}, {"nama": "Navigation deck", "tingkat": 3, "x_depan_L": 0.19, "lebar": 9.0, "tinggi": 2.4, "x_belakang_L": 0.1}], "jarak_penegar_dinding": 0.6, "bentang_balok_rumah": 2.8}, "LAIN": {"kubu_tinggi": 1.0, "kubu_jarak_stay": 1.2, "kamar_mesin_Hu": null, "pilar_panjang": null, "pembulatan_tebal": 0.5}, "LAJUR": {"jari_jari_bilga": 1.2, "sama_semua_daerah": true, "M": [{"nama": "K", "jenis": "lunas", "lebar": 1250}, {"nama": "A1", "jenis": "alas", "lebar": 1750}, {"nama": "A2", "jenis": "alas", "lebar": 1750}, {"nama": "A3", "jenis": "alas", "lebar": 1825}, {"nama": "B", "jenis": "bilga", "lebar": 2200}, {"nama": "S1", "jenis": "sisi", "lebar": 1600}, {"nama": "S2", "jenis": "sisi", "lebar": 1600}, {"nama": "S3", "jenis": "sisi", "lebar": 1685}, {"nama": "SH", "jenis": "lajur_atas", "lebar": 1250}], "A": null, "F": null}, "KAMAR_MESIN": {"daya_mesin_kW": 1500, "hDB_km": 1.2, "jumlah_penumpu_per_sisi": 1, "jarak_penumpu_dari_CL": 0.6, "tinggi_pondasi": 0.6, "lebar_pelat_hadap": 300, "diameter_baut": 24, "lebar_mesin": 1.6, "tinggi_mesin": 2.4, "panjang_mesin": 5.0, "geladak": [4.4]}, "PENAMPANG": {"A": {"model": "titik", "titik": null, "lebar_geladak": null, "lebar_alas_datar": null, "jari_jari_bilga": null}, "F": {"model": "sederhana", "titik": null, "lebar_geladak": null, "lebar_alas_datar": null, "jari_jari_bilga": null}}, "SENTA": {"jumlah_ruang_muat": 0, "jumlah_kamar_mesin": null, "mesin_di_belakang": true, "cross_tie": 0}, "LAJUR_GELADAK": {"daftar": null}};
+const DEFAULT = {"KAPAL": {"nama": "MV CONTOH - General Cargo", "L": 85.0, "B": 14.6, "H": 7.5, "T": 6.0, "CB": 0.72, "v0": 12.0, "daerah_pelayaran": "unlimited", "ReH": 235, "displacement": null, "Tb": 2.6, "Tmin": 2.6, "beban_miring": true}, "SISTEM": {"alas": "melintang", "sisi": "melintang", "geladak": "melintang"}, "JARAK": {"a": 0.6, "a_pembujur": 0.65, "e_gading_besar": 2.4, "jarak_wrang_pelat": 1.8, "hDB": 1.1}, "GELADAK": {"z_geladak_antara": null, "lebar_palka": 8.0, "panjang_palka": 14.4, "muatan_geladak_pc": null, "tinggi_muatan_geladak": null, "tinggi_ambang": 0.9, "jarak_stay_ambang": null, "x_ambang_depan_L": null, "x_ambang_belakang_L": null}, "BENTANG": {"gading_utama": null, "lKu": null, "lKo": null, "balok_geladak": null, "penumpu_geladak": null, "lebar_beban_penumpu": null, "pembujur": null, "gading_ceruk": null, "wrang_terbuka": null, "penegar_alas_haluan": null}, "MUATAN": {"G_per_V": 0.7, "tinggi_muatan": null, "tanpa_ceiling": false, "ruang_kosong_saat_muatan_penuh": false}, "TANGKI_DASAR_GANDA": {"ada": true, "rho": 1.025, "z_puncak_pipa_limpah": null, "pv": 0.0}, "SEKAT": {"lebar_lajur_pelat": 1.8, "jarak_penegar": 0.6, "tumpuan_penegar": "jepit_bebas", "z_atas_sekat_tubrukan": null}, "BANGUNAN_ATAS": {"akil": {"tinggi": 2.4, "x_belakang_L": 0.9}, "kimbul": {"tinggi": 2.4, "x_depan_L": 0.22, "x_belakang_L": 0.0}, "rumah_geladak": [{"nama": "Boat deck", "tingkat": 2, "x_depan_L": 0.2, "lebar": 11.0, "tinggi": 2.4, "x_belakang_L": 0.08}, {"nama": "Navigation deck", "tingkat": 3, "x_depan_L": 0.19, "lebar": 9.0, "tinggi": 2.4, "x_belakang_L": 0.1}], "jarak_penegar_dinding": 0.6, "bentang_balok_rumah": 2.8}, "LAIN": {"kubu_tinggi": 1.0, "kubu_jarak_stay": 1.2, "kamar_mesin_Hu": null, "pilar_panjang": null, "pembulatan_tebal": 0.5}, "LAJUR": {"jari_jari_bilga": 1.2, "sama_semua_daerah": true, "M": [{"nama": "K", "jenis": "lunas", "lebar": 1250}, {"nama": "A1", "jenis": "alas", "lebar": 1750}, {"nama": "A2", "jenis": "alas", "lebar": 1750}, {"nama": "A3", "jenis": "alas", "lebar": 1825}, {"nama": "B", "jenis": "bilga", "lebar": 2200}, {"nama": "S1", "jenis": "sisi", "lebar": 1600}, {"nama": "S2", "jenis": "sisi", "lebar": 1600}, {"nama": "S3", "jenis": "sisi", "lebar": 1685}, {"nama": "SH", "jenis": "lajur_atas", "lebar": 1250}], "A": null, "F": null}, "KAMAR_MESIN": {"daya_mesin_kW": 1500, "hDB_km": 1.2, "jumlah_penumpu_per_sisi": 1, "jarak_penumpu_dari_CL": 0.6, "tinggi_pondasi": 0.6, "lebar_pelat_hadap": 300, "diameter_baut": 24, "lebar_mesin": 1.6, "tinggi_mesin": 2.4, "panjang_mesin": 5.0, "geladak": [4.4]}, "PENAMPANG": {"A": {"model": "titik", "titik": null, "lebar_geladak": null, "lebar_alas_datar": null, "jari_jari_bilga": null}, "F": {"model": "sederhana", "titik": null, "lebar_geladak": null, "lebar_alas_datar": null, "jari_jari_bilga": null}}, "SENTA": {"jumlah_ruang_muat": 0, "jumlah_kamar_mesin": null, "mesin_di_belakang": true, "cross_tie": 0}, "LAJUR_GELADAK": {"daftar": null}, "BULK": {"aktif": false, "rho_c": 1.5, "sudut_curah": 35.0, "lebar_hopper": null, "sudut_hopper": 45.0, "lebar_topside": null, "sudut_topside": 30.0, "panjang_ruang_muat": null, "sekat_bergelombang": false, "grab": false, "ruang_muat_terdepan": false}};
 const STORE_KEY = "bki-hull-input-v1";
 
 // ---------------------------------------------------------------- schema
@@ -2202,6 +2327,17 @@ const HELP = {
     "Senta sisi (side stringer) adalah penumpu memanjang di sisi kapal yang menumpu gading utama, dan ditumpu gading besar. Senta dibagi rata antara alas dalam dan geladak terbawah, sehingga bentang gading utama = (jarak alas dalam–geladak) / (jumlah senta + 1). Ukuran senta: W = 0,55·e·ℓ²·p·nc·k, dengan e = jarak tegak antar senta dan ℓ = jarak gading besar (Sec 9 A.5.3.1). Hanya berlaku untuk sisi sistem melintang."],
   "SENTA.jumlah_kamar_mesin": ["Kosong = otomatis, jarak tegak ≤ 2,6 m.",
     "Bila mesin di belakang, kamar mesin wajib diberi senta sisi berjarak tegak ± 2,6 m, segaris dengan senta ceruk buritan. Ukurannya sama dengan gading besar kamar mesin. Minimal 1 senta bila tinggi sampai geladak terbawah < 4,0 m (Sec 9 A.6.1.3)."],
+  "BULK.aktif": ["Centang untuk kapal curah (bulk carrier) sisi tunggal dengan tangki hopper & topside.", "Menambah lembar \u201c4b Ruang muat BC\u201d (Sec 23 B): beban muatan curah, pelat alas dalam/hopper/topside/sekat, gading ruang muat dengan braket, pembujur lereng, sketsa dan panduan profil. Untuk L \u2265 90 m pelayaran tak terbatas, BKI mewajibkan CSR (Pt.1 Vol.XVII); hasil di sini menjadi perkiraan awal."],
+  "BULK.rho_c": ["Massa jenis muatan curah terberat yang akan dimuat.", "Contoh: batubara 0,8\u20131,0; gandum/jagung 0,75; semen 1,2\u20131,5; pupuk 1,0\u20131,3; pasir/batu 1,5\u20131,8; bijih besi 2,5\u20133,0 t/m\u00b3. Untuk beban alas dalam dipakai minimal 1,0 t/m\u00b3 (Sec 23 B.4.3.1)."],
+  "BULK.sudut_curah": ["Sudut curah alami (angle of repose) muatan.", "Sudut lereng tumpukan muatan bila dituang. Batubara 30\u201335\u00b0, biji-bijian 25\u201330\u00b0, semen \u00b1 25\u00b0, bijih besi \u00b1 35\u00b0. Sudut kecil \u2192 tekanan ke dinding tegak lebih besar (koefisien n di Sec 4 C.1.4)."],
+  "BULK.lebar_hopper": ["Kosongkan = 0,12 B.", "Ukur di penampang tengah (gambar konstruksi/rencana umum): jarak mendatar dari pelat sisi ke titik pertemuan lereng hopper dengan alas dalam. Lihat sketsa di atas.", s => 0.12 * s.KAPAL.B],
+  "BULK.sudut_hopper": ["Kemiringan lereng hopper terhadap bidang datar; umumnya 40\u201350\u00b0.", "Sudut lereng tangki hopper (bilga) terhadap alas dalam. Sudut harus lebih besar dari sudut curah muatan agar muatan meluncur ke tengah saat bongkar."],
+  "BULK.lebar_topside": ["Kosongkan = (B \u2212 lebar palka)/2.", "Jarak mendatar dari sisi kapal ke tepi bawah/dalam tangki topside di geladak (biasanya sejajar ambang palka).", s => Math.max((s.KAPAL.B - (s.GELADAK.lebar_palka || 0)) / 2, 0.15 * s.KAPAL.B)],
+  "BULK.sudut_topside": ["Kemiringan pelat lereng topside; umumnya 25\u201335\u00b0.", "Sudut pelat miring tangki topside terhadap bidang datar. Sudut ini membentuk ruang di bawah geladak agar muatan terisi penuh (self-trimming)."],
+  "BULK.panjang_ruang_muat": ["Kosongkan = 1,4 \u00d7 panjang palka.", "Jarak antar sekat melintang satu ruang muat. Dipakai untuk lebar jalur pelat datar sekat bergelombang (Sec 23 B.8.5).", s => 1.4 * (s.GELADAK.panjang_palka || 14)],
+  "BULK.sekat_bergelombang": ["Centang bila sekat melintang ruang muat dibuat bergelombang (corrugated).", "Menambah ukuran balok atas sekat (dua badan, tinggi \u00b1 B/22, pelat hadap 1,5t) dan jalur pelat datar di sisi (Sec 23 B.8.4\u2013B.8.5)."],
+  "BULK.grab": ["Centang bila kapal bernotasi G (bongkar dengan grab).", "Tebal alas dalam minimal tG = (0,1L + 5)\u221ak, maks 30 mm (Sec 23 B.4.3.2)."],
+  "BULK.ruang_muat_terdepan": ["Centang untuk menghitung ruang muat paling depan.", "Tebal minimum badan gading ruang muat dikali C = 1,15 untuk ruang muat terdepan (Sec 23 B.5.2)."],
   "SENTA.cross_tie": ["Biasanya 0.", "Jumlah batang penghubung (cross tie) antar gading besar. Dengan cross tie, modulus senta/gading besar boleh dikurangi faktor nc: 0 → 1,0; 1 → 0,5; 2–3 → 0,3; lebih → 0,2 (Sec 9 Tabel 9.1)."],
   "SENTA.mesin_di_belakang": ["Centang bila kamar mesin di buritan.", ""],
   "LAIN.kubu_tinggi": ["Minimum 1,0 m (Sec 6 K.2).", "", () => 1.0],
@@ -2217,6 +2353,7 @@ const GROUP_INTRO = {
   muatan: "",
   sekat: "",
   ba: "Istilah: AKIL = bangunan di haluan (forecastle); KIMBUL = bangunan di buritan (poop); RUMAH GELADAK = bangunan yang lebih sempit dari lebar kapal (deckhouse), bertingkat di atas kimbul. Tingkat dihitung dari geladak utama: dinding depan kimbul = tingkat 1, rumah di atas kimbul = tingkat 2, dst. Posisi memanjang ditulis x/L = jarak dari AP ÷ L (AP = buritan, x/L = 0; FP = haluan, x/L = 1). Gambar di bawah ikut berubah sesuai isian.",
+  bc: "Untuk kapal curah sisi tunggal: dasar ganda + tangki hopper di bawah, tangki topside di atas, gading ruang muat di sisi di antaranya. Isi ukuran dari penampang tengah. Hasil, sketsa dan panduan profil ada di tab \u201cRuang muat BC\u201d.",
   km: "Ambil ukuran dari gambar pondasi pabrik mesin. Sketsa kamar mesin ada di Ringkasan, daerah A.",
 };
 
@@ -2389,6 +2526,20 @@ const GROUPS = [
     ["BANGUNAN_ATAS", "bentang_balok_rumah", "Bentang balok geladak rumah", "m", "n", { step: 0.05 }],
     ["__tiers"],
   ]},
+  { id: "bc", title: "Ruang muat bulk carrier", sec: "Sec 23 B", fields: [
+    ["BULK", "aktif", "Kapal curah (bulk carrier)", "", "c", {}],
+    ["__bcfig"],
+    ["BULK", "rho_c", "Massa jenis muatan \u03c1c", "t/m\u00b3", "n", { min: 0.3, step: 0.05 }],
+    ["BULK", "sudut_curah", "Sudut curah muatan", "\u00b0", "n", { min: 10, max: 60, step: 1 }],
+    ["BULK", "lebar_hopper", "Hopper: lebar di alas dalam", "m", "o", { ph: "0,12B", step: 0.05 }],
+    ["BULK", "sudut_hopper", "Hopper: sudut lereng", "\u00b0", "n", { min: 15, max: 70, step: 1 }],
+    ["BULK", "lebar_topside", "Topside: lebar di geladak", "m", "o", { ph: "otomatis", step: 0.05 }],
+    ["BULK", "sudut_topside", "Topside: sudut lereng", "\u00b0", "n", { min: 15, max: 60, step: 1 }],
+    ["BULK", "panjang_ruang_muat", "Panjang ruang muat", "m", "o", { ph: "1,4 \u00d7 palka", step: 0.1 }],
+    ["BULK", "sekat_bergelombang", "Sekat melintang bergelombang", "", "c", {}],
+    ["BULK", "grab", "Notasi G (bongkar dengan grab)", "", "c", {}],
+    ["BULK", "ruang_muat_terdepan", "Ruang muat terdepan (C = 1,15)", "", "c", {}],
+  ]},
   { id: "km", title: "Kamar mesin & pondasi mesin", sec: "Sec 8 C", fields: [
     ["KAMAR_MESIN", "daya_mesin_kW", "Daya mesin utama P", "kW", "n", { min: 0, step: 10 }],
     ["KAMAR_MESIN", "hDB_km", "Tinggi dasar ganda KM", "m", "o", { ph: "= hDB", step: 0.05 }],
@@ -2447,6 +2598,7 @@ function buildForm() {
         });
         box.appendChild(dv); continue;
       }
+      if (f[0] === "__bcfig") { const dv = document.createElement("div"); dv.className = "figwrap"; dv.id = "bcFigWrap"; dv.innerHTML = bcFigSVG(null); box.appendChild(dv); continue; }
       if (f[0] === "__bafig") { const dv = document.createElement("div"); dv.className = "figwrap"; dv.id = "baFigWrap"; dv.innerHTML = baFigBox(); box.appendChild(dv); bindBaFig(dv); continue; }
       if (f[0] === "__fig") { const dv = document.createElement("div"); dv.className = "figwrap"; dv.innerHTML = bentangFig(); box.appendChild(dv); continue; }
       if (f[0] === "__tiers") { box.appendChild(buildTiers()); continue; }
@@ -2655,6 +2807,141 @@ function baFigBox() {
 function bindBaFig(root) {
   const inp = root.querySelector("#baM"), out = root.querySelector("#baXL");
   if (inp) inp.addEventListener("input", () => { const v = Number(inp.value), L = state.KAPAL.L; out.textContent = inp.value !== "" && isFinite(v) && L > 0 ? fmt(Math.round(v / L * 1000) / 1000) : "–"; });
+}
+// ---------------------------------------------------------------- ruang muat bulk carrier (Sec 23 B)
+function bcGeom() {
+  const K = state.KAPAL, BC = state.BULK || {}, J = state.JARAK, G = state.GELADAK;
+  const o = (v, d) => (v === null || v === undefined || v === "" || +v === 0 || isNaN(+v) ? d : +v);
+  const B = +K.B || 10, H = +K.H || 5, hDB = +J.hDB || 0, lbp = +G.lebar_palka || 0;
+  const bH = o(BC.lebar_hopper, 0.12 * B), aH = o(BC.sudut_hopper, 45), bT = o(BC.lebar_topside, Math.max((B - lbp) / 2, 0.15 * B)), aT = o(BC.sudut_topside, 30);
+  const hH = bH * Math.tan(aH * Math.PI / 180), hT = bT * Math.tan(aT * Math.PI / 180), zh = hDB + hH, zt = H - hT, l = zt - zh;
+  return { B, H, hDB, lbp, bH, aH, bT, aT, hH, hT, zh, zt, l, lK: 0.125 * l, hc: o(G.tinggi_ambang, 0.9), r: Math.min(o(state.LAJUR && state.LAJUR.jari_jari_bilga, 1.2), hDB * 0.9 || 1), ap: +J.a_pembujur || 0.65 };
+}
+function bcProfItem(prof) {
+  const nm = (prof || "").replace(/ \(W=.*$/, "");
+  return BKI.P.KATALOG_T.concat(BKI.P.KATALOG_L).find(it => it.nama === nm) || null;
+}
+// res = true: label berisi hasil hitungan; false: label istilah isian
+function bcFigSVG(res) {
+  const g0 = bcGeom(), { B, H, hDB, lbp, bH, aH, bT, aT, zh, zt, l, lK, hc } = g0, hb = B / 2;
+  const s = Math.min(300 / hb, 330 / (H + hc + 0.4)), X0 = 34, Yt = 52;
+  const x = y => X0 + y * s, Y = z => Yt + (H + hc - z) * s, xs = x(hb), Yb = Y(0);
+  const P = (y, z) => `${x(y).toFixed(1)} ${Y(z).toFixed(1)}`;
+  const t = (px, py, str, a = "start", c = "") => `<text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="${a}" class="${c}">${esc(str)}</text>`;
+  const m = v => fmt(Math.round(v * 100) / 100);
+  const D = (kom) => (typeof find === "function" && res ? find(kom, "M") || find(kom) : null);
+  const use = d => (d ? (d[4] !== "" ? d[4] : d[3]) : null);
+  let g = "";
+  const r = g0.r;
+  // tangki dasar ganda + hopper
+  g += `<path d="M${P(0, 0)} L${P(hb - r, 0)} Q${P(hb, 0)} ${P(hb, r)} L${P(hb, zh)} L${P(hb - bH, hDB)} L${P(0, hDB)} Z" class="tk"/>`;
+  // topside
+  g += `<path d="M${P(hb, zt)} L${P(hb, H)} L${P(hb - bT, H)} Z" class="tk"/>`;
+  // ruang muat (muatan)
+  const yc = Math.min(lbp / 2 || hb - bT, hb - bT);
+  g += `<path d="M${P(0, hDB)} L${P(hb - bH, hDB)} L${P(hb, zh)} L${P(hb, zt)} L${P(hb - bT, H)} L${P(yc, H)} L${P(yc, H + hc)} L${P(0, H + hc)} Z" class="cg"/>`;
+  // garis konstruksi
+  g += `<path d="M${P(0, 0)} L${P(hb - r, 0)} Q${P(hb, 0)} ${P(hb, r)} L${P(hb, H)} L${P(yc, H)}" class="hl"/>`;
+  g += `<path d="M${P(0, hDB)} L${P(hb - bH, hDB)} L${P(hb, zh)}" class="pl"/><path d="M${P(hb, zt)} L${P(hb - bT, H)}" class="pl"/>`;
+  g += `<path d="M${P(yc, H)} L${P(yc, H + hc)} M${P(yc - 0.25, H + hc)} L${P(yc + 0.12, H + hc)}" class="cm"/>`;
+  g += `<path d="M${x(0)} ${Yt - 8} L${x(0)} ${Yb + 10}" class="cl"/>` + t(x(0), Yt - 12, "CL", "middle", "mu");
+  // pembujur lereng (di dalam tangki)
+  const ticks = (y1, z1, y2, z2, down) => {
+    const L_ = Math.hypot(y2 - y1, z2 - z1), n = Math.max(1, Math.floor(L_ / g0.ap)), uy = (y2 - y1) / L_, uz = (z2 - z1) / L_;
+    let nv = [uz, -uy]; if ((down && nv[1] > 0) || (!down && nv[1] < 0)) nv = [-nv[0], -nv[1]];
+    const k = Math.max(0.22, 6 / s); let out = "";
+    for (let i = 1; i < n; i++) { const py = y1 + uy * L_ * i / n, pz = z1 + uz * L_ * i / n; out += `M${P(py, pz)} L${P(py + nv[0] * k, pz + nv[1] * k)} `; }
+    return `<path d="${out}" class="lg"/>`;
+  };
+  g += ticks(hb - bH, hDB, hb, zh, true) + ticks(hb, zt, hb - bT, H, false);
+  // gading ruang muat + braket
+  const fw = Math.max(0.18, 5 / s);
+  g += `<path d="M${P(hb - fw, zh + lK)} L${P(hb - fw, zt - lK)}" class="fr"/>`;
+  const uh = [-(bH), -(zh - hDB)], nh = Math.hypot(...uh), ut = [-(bT), H - zt], nt = Math.hypot(...ut);
+  const b1 = [hb + uh[0] / nh * lK * 1.1, zh + uh[1] / nh * lK * 1.1], b2 = [hb + ut[0] / nt * lK * 1.1, zt + ut[1] / nt * lK * 1.1];
+  g += `<path d="M${P(hb, zh + lK)} L${P(hb - fw, zh + lK)} Q${P(hb - fw * 1.2, zh + fw)} ${P(b1[0], b1[1])} L${P(hb, zh)} Z" class="br"/>`;
+  g += `<path d="M${P(hb, zt - lK)} L${P(hb - fw, zt - lK)} Q${P(hb - fw * 1.2, zt - fw)} ${P(b2[0], b2[1])} L${P(hb, zt)} Z" class="br"/>`;
+  // ukuran
+  const dimH = (x1, x2, yy, lab) => `<path d="M${x1.toFixed(1)} ${yy.toFixed(1)} L${x2.toFixed(1)} ${yy.toFixed(1)}" class="dl" marker-start="url(#bcar)" marker-end="url(#bcar)"/>` + t((x1 + x2) / 2, yy - 4, lab, "middle", "fd");
+  const dimV = (xx, y1, y2, lab) => `<path d="M${xx.toFixed(1)} ${y1.toFixed(1)} L${xx.toFixed(1)} ${y2.toFixed(1)}" class="dl" marker-start="url(#bcar)" marker-end="url(#bcar)"/><text x="${(xx - 5).toFixed(1)}" y="${((y1 + y2) / 2).toFixed(1)}" text-anchor="middle" class="fd" transform="rotate(-90 ${(xx - 5).toFixed(1)} ${((y1 + y2) / 2).toFixed(1)})">${esc(lab)}</text>`;
+  g += `<path d="M${x(hb - bH).toFixed(1)} ${Y(hDB).toFixed(1)} L${x(hb - bH).toFixed(1)} ${(Yb + 22).toFixed(1)}" class="ext"/>` + dimH(x(hb - bH), xs, Yb + 18, `${res ? "" : "lebar hopper "}${m(bH)} m`);
+  g += `<path d="M${x(hb - bT).toFixed(1)} ${Y(H).toFixed(1)} L${x(hb - bT).toFixed(1)} ${(Y(H + hc) - 12).toFixed(1)}" class="ext"/>` + dimH(x(hb - bT), xs, Y(H + hc) - 8, `${res ? "" : "lebar topside "}${m(bT)} m`);
+  g += dimV(xs - fw * s - 14, Y(zh), Y(zt), `l = ${m(l)} m`);
+  g += dimV(x(0) - 10, Yb, Y(hDB), `hDB ${m(hDB)}`);
+  g += t(x(hb - bH) + 22, Y(hDB) - 5, `${fmt(aH)}°`, "start", "an") + t(x(hb - bT) + 26, Y(H) + 12, `${fmt(aT)}°`, "start", "an");
+  g += t(x((hb - bH) / 2), Y((hDB + H) / 2), res ? `MUATAN ρc ${fmt(Math.max(+state.BULK.rho_c || 1, 1))} t/m³` : "RUANG MUAT", "middle", "hd");
+  g += t(x((hb - bH) / 2), Y(hDB / 2) + 4, "dasar ganda", "middle", "mu");
+  // label kolom kanan
+  const lab = [];
+  const d = k => D(k), pr = k => { const v = d(k); return v && v[6] ? v[6].replace(/ \(W=\d+\)/, "") : ""; };
+  if (res) {
+    lab.push([P(yc, H + hc * 0.6), "Ambang palka", `t ≥ ${fmt(15)} mm · stay tiap 2 gading`]);
+    lab.push([P(hb - bT / 2, (zt + H) / 2), "Lereng topside", `t ${fmt(use(d("Pelat lereng topside (sloping plate)")))} mm · ${pr("Pembujur lereng topside - W")}`]);
+    lab.push([P(hb - fw, zt - lK / 2), "Braket atas", `t ≥ ${fmt(use(d("Braket atas gading - tebal minimum")))} mm · lengan ${m(lK)} m`]);
+    lab.push([P(hb - fw, (zh + zt) / 2), "Gading ruang muat", `${pr("Gading ruang muat BC - W tengah bentang (WF)")} · tw ≥ ${fmt(use(d("Gading ruang muat BC - tebal badan minimum")))}`]);
+    lab.push([P(hb, (zh + zt) / 2 - l * 0.2), "Pelat sisi", `t ${fmt(use(d("Pelat sisi antara hopper dan topside - minimum")))} mm (≥ √L)`]);
+    lab.push([P(hb - fw, zh + lK / 2), "Braket bawah", `t ≥ ${fmt(use(d("Braket bawah gading - tebal minimum")))} mm · lengan ${m(lK)} m`]);
+    lab.push([P(hb - bH / 2, (hDB + zh) / 2), "Lereng hopper", `t ${fmt(use(d("Pelat lereng hopper (tank side slope)")))} mm · ${pr("Pembujur lereng hopper - W")}`]);
+    lab.push([P(hb * 0.55, hDB), "Alas dalam", `t ${fmt(use(d("Alas dalam ruang muat BC")))} mm${state.BULK.grab ? " (notasi G)" : ""}`]);
+  } else {
+    lab.push([P(yc, H + hc * 0.6), "Ambang palka", "tinggi dari isian Geladak"]);
+    lab.push([P(hb - bT / 2, (zt + H) / 2), "Tangki topside", "lebar & sudut topside"]);
+    lab.push([P(hb - fw, (zh + zt) / 2), "Gading ruang muat", "bentang l = otomatis"]);
+    lab.push([P(hb - fw, zh + lK / 2), "Braket gading", "0,125 l di ujung"]);
+    lab.push([P(hb - bH / 2, (hDB + zh) / 2), "Tangki hopper", "lebar & sudut hopper"]);
+    lab.push([P(hb * 0.55, hDB), "Alas dalam", "tinggi hDB (Jarak & DB)"]);
+  }
+  const lx = xs + 30, ly0 = Yt + 4, ly1 = Yb - 6, step = (ly1 - ly0) / Math.max(lab.length - 1, 1);
+  lab.forEach(([pt, a, b], i) => {
+    const ly = ly0 + i * step, [px, py] = pt.split(" ").map(Number);
+    g += `<path d="M${px} ${py} L${(xs + 18).toFixed(1)} ${(ly - 3).toFixed(1)} L${(lx - 3).toFixed(1)} ${(ly - 3).toFixed(1)}" class="ld"/><circle cx="${px}" cy="${py}" r="2" class="dot"/>`;
+    g += t(lx, ly - 6, a, "start", "lb") + t(lx, ly + 6, b, "start", "lv");
+  });
+  const W = 560, Hh = Yb + 34;
+  const css = `<style>
+    .bcfg .tk{fill:var(--navy-soft);stroke:none} .bcfg .cg{fill:var(--hl);stroke:none}
+    .bcfg .hl{fill:none;stroke:var(--navy);stroke-width:2.2} .bcfg .pl{fill:none;stroke:var(--navy);stroke-width:1.8}
+    .bcfg .cm{fill:none;stroke:var(--navy);stroke-width:2.4} .bcfg .cl{stroke:var(--muted);stroke-width:.8;stroke-dasharray:8 3 2 3}
+    .bcfg .lg{stroke:var(--navy);stroke-width:1.4;fill:none} .bcfg .fr{stroke:var(--accent);stroke-width:3.2;fill:none}
+    .bcfg .br{fill:var(--accent);fill-opacity:.35;stroke:var(--accent);stroke-width:1.2}
+    .bcfg .dl{stroke:var(--ink);stroke-width:.9;fill:none} .bcfg .ah{fill:var(--ink)} .bcfg .ext{stroke:var(--muted);stroke-width:.7;stroke-dasharray:3 2;fill:none}
+    .bcfg .ld{stroke:var(--muted);stroke-width:.8;fill:none} .bcfg .dot{fill:var(--accent)}
+    .bcfg text{font-family:var(--f-mono);font-size:10px;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+    .bcfg .fd{font-weight:600} .bcfg .mu{fill:var(--muted);font-size:9.5px} .bcfg .an{fill:var(--accent);font-weight:700}
+    .bcfg .lb{font-family:var(--f-body);font-weight:700;font-size:11px;fill:var(--navy)} .bcfg .lv{font-size:10px}
+    .bcfg .hd{font-family:var(--f-body);font-weight:700;font-size:11px;fill:var(--warn);letter-spacing:.04em}
+  </style>`;
+  return `<svg class="bf bcfg" viewBox="0 0 ${W} ${Hh.toFixed(0)}" role="img" aria-label="Penampang setengah ruang muat bulk carrier"><defs><marker id="bcar" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" class="ah"/></marker></defs>${css}${t(8, 16, res ? "Penampang setengah ruang muat (daerah M) – ukuran hasil hitungan" : "Penampang setengah ruang muat – istilah isian", "start", "lb")}${g}</svg>`;
+}
+function refreshBcFig() { const el = document.getElementById("bcFigWrap"); if (el) el.innerHTML = bcFigSVG(false); }
+function renderBC() {
+  const R_ = k => findRow(k, "M") || findRow(k, "");
+  const V = it => (it ? (it.data[4] !== "" ? it.data[4] : it.data[3]) : null);
+  const fr = R_("Gading ruang muat BC - W tengah bentang (WF)"), tw = V(R_("Gading ruang muat BC - tebal badan minimum"));
+  const it = fr ? bcProfItem(fr.data[6]) : null, isT = it && it.d !== undefined;
+  const twp = it ? (isT ? it.tw : it.t) : null, Lm = +state.KAPAL.L, asim = Lm < 190 && (+state.KAPAL.ReH || 235) <= 235;
+  const lK = lap.bulk ? lap.bulk.lK : 0, k = 235 / (+state.KAPAL.ReH || 235);
+  const rowP = (nm, it2, perlu, ket) => `<tr><td><b>${esc(nm)}</b></td><td class="num">${perlu}</td><td class="prof">${it2 ? profBtn(it2, (it2.data[6] || "–").replace(/ \(W=\d+\)/, "")) + altHTML(it2) : "–"}</td><td>${ket}</td></tr>`;
+  const W = it2 => (it2 ? `W ≥ ${fmt(it2.data[3])} cm³` : "–");
+  let tb = "";
+  tb += rowP("Gading ruang muat (tengah bentang)", fr, W(fr), `Profil ${asim ? "T simetris dianjurkan; L (asimetris) diizinkan karena L &lt; 190 m dan baja lunak" : "<b>harus T simetris</b>"}. Badan tw ≥ ${fmt(tw)} mm; hw/tw ≤ ${fmt(60 * Math.sqrt(k))} (T) / ${fmt(50 * Math.sqrt(k))} (L); lebar flens menonjol ≤ 10 tf.${it && twp < tw ? ` <span class="bad">Badan profil ${fmt(twp)} mm &lt; tw,min: pesan pelat badan lebih tebal.</span>` : ""}`);
+  const zb = R_("Gading ruang muat BC - W di zona braket");
+  tb += `<tr><td><b>Zona braket (0,125 l tiap ujung)</b></td><td class="num">${zb ? `W ≥ ${fmt(zb.data[3])} cm³` : "–"}</td><td>braket bawah t ≥ ${fmt(V(R_("Braket bawah gading - tebal minimum")))} mm<br>braket atas t ≥ ${fmt(V(R_("Braket atas gading - tebal minimum")))} mm<br>lengan di sisi ≥ ${Math.round(lK * 1000)} mm</td><td>${isT ? `Braket menyatu dengan gading (integral), ujung lunak (soft toe). Flens melengkung jari-jari r ≥ 0,4·bf²/tf = <b>${fmt(Math.round(0.4 * it.b * it.b / it.tf))} mm</b>.` : "Profil L: braket terpisah, ujung braket di-snip; braket anti-puntir (tripping) tiap 2 gading di ruang muat terdepan."} Modulus gading + braket + pelat sisi di zona ini ≥ 2 WF (Fig. 23.1–23.2).</td></tr>`;
+  tb += rowP("Pembujur lereng hopper", R_("Pembujur lereng hopper - W"), W(R_("Pembujur lereng hopper - W")), `Menerus menembus wrang/transversal tangki; jarak ${fmt(+state.JARAK.a_pembujur)} m. Dicek terhadap beban sisi dan muatan curah (B.5.1).`);
+  tb += rowP("Pembujur lereng topside", R_("Pembujur lereng topside - W"), W(R_("Pembujur lereng topside - W")), "Menerus; transversal topside di setiap gading besar (Sec 12 B.3). Periksa tekuk pelat lereng (Sec 3 F).");
+  tb += rowP("Penegar sekat ruang muat", R_("Penegar sekat ruang muat BC - W"), W(R_("Penegar sekat ruang muat BC - W")), `Vertikal, jarak ${fmt(+state.SEKAT.jarak_penegar)} m, berbraket di alas dalam dan di bawah geladak/topside (Sec 3 D.2). L atau T diperbolehkan.${state.BULK.sekat_bergelombang ? " Untuk sekat bergelombang: lihat balok atas & jalur datar di tabel." : ""}`);
+  const pl = [["Alas dalam", "Alas dalam ruang muat BC"], ["Lereng hopper", "Pelat lereng hopper (tank side slope)"], ["Lereng topside", "Pelat lereng topside (sloping plate)"], ["Sisi (hopper–topside)", "Pelat sisi antara hopper dan topside - minimum"], ["Ambang palka", "Pelat ambang palka BC - minimum"]];
+  const sek = findAllStart("Sekat ruang muat BC - lajur").map(d => d[4]);
+  const chips = pl.map(([a, b]) => { const v = V(R_(b)); return v ? `<span class="bcchip">${a}<b>${fmt(v)} mm</b></span>` : ""; }).join("") + (sek.length ? `<span class="bcchip">Sekat (${sek.length} lajur)<b>${Math.min(...sek) === Math.max(...sek) ? fmt(sek[0]) : fmt(Math.min(...sek)) + "–" + fmt(Math.max(...sek))} mm</b></span>` : "");
+  const wa = twp ? `Las sudut ganda menerus gading & braket: leher 0,44·t = <b>${fmt(Math.round(0.44 * twp * 10) / 10)} mm</b> di zona ujung, 0,40·t = <b>${fmt(Math.round(0.40 * twp * 10) / 10)} mm</b> di tengah (t = ${fmt(twp)} mm badan profil usulan).` : "";
+  return `<div class="card bccard">
+    <h3>Ruang muat bulk carrier — sketsa & panduan ukuran profil</h3>
+    ${Lm >= 90 && state.KAPAL.daerah_pelayaran === "unlimited" ? `<p class="bcwarn">L ≥ 90 m pelayaran tak terbatas: BKI mewajibkan CSR (Pt.1 Vol.XVII). Angka di bawah adalah perkiraan awal menurut Vol.II Sec 23 B.</p>` : ""}
+    <div class="figwrap">${bcFigSVG(true)}</div>
+    <div class="bcchips">${chips}</div>
+    <div class="tbl-wrap"><table class="res bcg"><thead><tr><th>Bagian</th><th style="text-align:right">Ukuran perlu</th><th>Profil usulan &amp; alternatif</th><th>Ketentuan pemasangan (Sec 23 B.5–B.8)</th></tr></thead><tbody>${tb}</tbody></table></div>
+    <ul class="bcnotes"><li>${wa}</li><li>Dasar ganda: wrang pelat di setiap gading (sistem melintang) atau jarak wrang ≤ tinggi dasar ganda (sistem memanjang); wrang pelat di bawah pelat hadap sekat bergelombang.</li><li>Klik nama profil untuk membuka Katalog dengan syarat W, tebal badan dan lebar pelat ikut terisi.</li></ul>
+  </div>`;
 }
 function refreshBaFig() {
   const el = document.getElementById("baSvg"); if (el) el.innerHTML = baFigSVG();
@@ -2919,7 +3206,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<"
 
 // ---------------------------------------------------------------- compute
 let lap = null, timer = null, tab = "ringkasan";
-function changed() { clearTimeout(timer); timer = setTimeout(() => { run(); save(); refreshPenInfo(); refreshLajurInfo(); refreshBaFig(); }, 350); }
+function changed() { clearTimeout(timer); timer = setTimeout(() => { run(); save(); refreshPenInfo(); refreshLajurInfo(); refreshBaFig(); refreshBcFig(); }, 350); }
 function sanity(s) {
   const K = s.KAPAL, e = [];
   if (K.T >= K.H) e.push("Sarat T harus lebih kecil dari tinggi H.");
@@ -2986,7 +3273,7 @@ function renderHead() {
   $("#chips").innerHTML = html;
 }
 
-const TABS = [["ringkasan", "Ringkasan"], ["1", "Data & koefisien"], ["2", "Beban"], ["3", "Tebal pelat"], ["4", "Modulus & profil"], ["katalog", "Katalog profil"], ["catatan", "Catatan"]];
+const TABS = [["ringkasan", "Ringkasan"], ["1", "Data & koefisien"], ["2", "Beban"], ["3", "Tebal pelat"], ["4", "Modulus & profil"], ["4b", "Ruang muat BC"], ["katalog", "Katalog profil"], ["catatan", "Catatan"]];
 function renderTabs() {
   const t = $("#tabs");
   t.innerHTML = TABS.map(([id, nm]) => `<button role="tab" type="button" data-t="${id}" aria-selected="${id === tab}">${nm}</button>`).join("");
@@ -3002,6 +3289,7 @@ function renderView() {
   if (tab === "ringkasan") { v.innerHTML = renderSummary(); bindProfLinks(v); bindSec(v); return; }
   if (tab === "catatan") { v.innerHTML = renderNotes(); return; }
   if (tab === "katalog") { renderKatalog(v); return; }
+  if (tab === "4b" && !sheet("4b")) { v.innerHTML = `<div class="card bcoff"><h3>Ruang muat bulk carrier belum aktif</h3><p>Buka kelompok isian <b>Ruang muat bulk carrier</b> lalu centang <b>Kapal curah (bulk carrier)</b>. Lembar ini akan berisi beban muatan curah, tebal pelat alas dalam, lereng hopper dan topside, sekat ruang muat, gading ruang muat beserta braketnya, sketsa penampang dan panduan ukuran profil (BKI Sec 23 B).</p><button type="button" id="bcOn">Aktifkan sekarang</button></div>`; $("#bcOn").addEventListener("click", () => { state.BULK.aktif = true; buildForm(); const g = $("#g-bc"); if (g) g.open = true; run(); save(); }); return; }
   const sh = sheet(tab), q = $("#q").value.trim().toLowerCase();
   let rows = "", grp = null, grpShown = false;
   for (const it of sh.isi) {
@@ -3017,6 +3305,7 @@ function renderView() {
   if (!rows) rows = `<tr class="note"><td colspan="7">Tidak ada baris yang cocok dengan "${esc(q)}".</td></tr>`;
   v.innerHTML = `<div class="card tbl-wrap"><table class="res"><thead><tr><th>Komponen / rincian</th><th>Daerah</th><th style="text-align:right">Perlu</th>
     <th style="text-align:right">Dipakai</th><th>Satuan</th><th>Profil usulan &amp; alternatif</th><th>Referensi BKI</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  if (tab === "4b" && !q) v.innerHTML = renderBC() + v.innerHTML;
   bindProfLinks(v);
 }
 // daftar alternatif profil yang juga memenuhi W (teringan tiap kelompok L/T)
