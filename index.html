@@ -2031,6 +2031,15 @@ footer.foot { color: var(--muted); font-size: 12px; padding-block: 0 30px; max-w
         if (TG.ada) { p_ib = max(p_ib, b_.p1_atas); W2i = 0.44 * R.faktor_m(ap, lb_) * ap * lb_ * lb_ * b_.p2_atas * k; }
         pj = R.pembujur(L, ap, lb_, p_ib, k, s_LB * 0.8); W = max(pj.W, W2i);
         lap.baris("Pembujur alas dalam - W", kd, `p=${f2(p_ib)}; W2(p2)=${f2(W2i)}`, W, "cm3", "Sec 9 B.3 / Sec 12 B.3", "", usul(W, pj.A, TP["alas_dalam" + kd], ap));
+        if (kd === "M") {
+          const ma_ = R.faktor_ma(ap, lb_);
+          for (const [nm_h, p_h] of [["pembujur alas", p_], ["pembujur alas dalam", p_ib]]) {
+            const P_h = (1 - 0.817 * ma_) * ap * lb_ * p_h, A_h = P_h * k / 15.0;
+            const h_fb = max(Math.ceil(A_h * 100 / TP.wrang / 10) * 10, 75);
+            lap.baris(`Penegar wrang pelat di ${nm_h} - luas`, "M", `P=(1-0,817ma)a l p=${f2(P_h)} kN; ma=${f2(ma_)}; sigma izin 150/k; t = t wrang`, A_h, "cm2", "Sec 8 B.7.3.5 / Sec 9 B.4.6", "", `FB ${h_fb}x${TP.wrang}`);
+          }
+          lap.catatan("Wrang pelat sistem memanjang diberi penegar vertikal (heel stiffener) di setiap pembujur (Sec 8, B.7.3.5). Luas di atas = seluruh gaya pembujur lewat penegar (aman); bila ada sambungan geser/lug, luas boleh dibagi menurut kekakuan Sec 9 B.4.3-4.5.");
+        }
       }
       lap.catatan("Bila pembujur alas & alas dalam dihubungkan strut di tengah bentang, W boleh 60% (Sec 8, B.7.2.2).");
     }
@@ -2043,6 +2052,12 @@ footer.foot { color: var(--muted); font-size: 12px; padding-block: 0 30px; max-w
         const bM = BEBAN.M, wk = R.konstruksi_tangki(L, a, hDB, bM.p1_tgh, bM.p2_tgh, k);
         lap.baris("Penegar wrang kedap air - W", "M", `p1=${f2(bM.p1_tgh)}; p2=${f2(bM.p2_tgh)}; l=hDB`, wk.W, "cm3", "Sec 8 B.6.3.2 / Sec 12 B.3.1", "",
           usul(wk.W, wk.Aw, TP.wrang_kedap ?? 8, a));
+        lap.baris("Penegar penumpu tengah kedap air - W", "M", `p1=${f2(bM.p1_tgh)}; p2=${f2(bM.p2_tgh)}; l=hDB; a=${f2(a)}`, wk.W, "cm3", "Sec 8 B.1.6 / B.5.1 / Sec 12 B.3.1", "", usul(wk.W, wk.Aw, TP.cg, a));
+        lap.catatan("Penumpu tengah kedap air minimal 0,5L tengah kapal (Sec 8, B.1.6); penumpu samping yang membatasi tangki memakai penegar yang sama. Penegar dipasang tegak di setiap gading, dihubungkan ke pelat alas/alas dalam atau pembujur.");
+      }
+      if (S.alas === "melintang" && B / 2 <= 4.5) {
+        const h_pv = hDB * 1000 / 15;
+        lap.baris("Penegar vertikal wrang pelat (tanpa penumpu samping) - tinggi badan", "M", `tinggi penumpu tengah/15; tebal = tebal wrang ${TP.wrang} mm`, h_pv, "mm", "Sec 8, B.6.2.3", "", `FB ${max(Math.ceil(h_pv / 10) * 10, 50)}x${TP.wrang}`);
       }
     }
     if (pSL > 0) {
